@@ -73,8 +73,8 @@ Expected: 8 copies under `incidents/INC-0042/`, the 6 release and model objects 
 place, and the manifest written last:
 
 ```text
-Sealed incident INC-0042: 14 objects, manifest sha256 64e6b49a3db17a94bdbe9e6ec4fc3ec7ed003c8c24072a4c7feae73bef5fc8c1
-Lock: governance until 2026-12-09T14:37:49Z, legal hold ON
+Sealed incident INC-0042: 14 objects, manifest sha256 71057c1626d31fb92f3829daf2a0ed5dc7a410d1e25f774f2886b05012b6e1bc
+Lock: governance until 2026-12-09T14:44:17Z, legal hold ON
 ```
 
 Running the same `seal` again is refused:
@@ -90,7 +90,7 @@ Expected: every object downloaded by version id into `.local/downloads/INC-0042/
 checked against the manifest:
 
 ```text
-Verified 14 of 14 objects against the manifest (sha256 64e6b49a...); files in .local/downloads/INC-0042
+Verified 14 of 14 objects against the manifest (sha256 71057c1626d31fb92f3829daf2a0ed5dc7a410d1e25f774f2886b05012b6e1bc); files in .local/downloads/INC-0042
 ```
 
 ## 7. Release the legal hold
@@ -118,10 +118,11 @@ Expected: every sealed version `locked (governance until ...)`, the report writt
 uv run incident-evidence cleanup --prefix $P
 ```
 
-Expected: the unlocked staged files are deleted, and the sealed versions stay:
+Expected: the unlocked files (the 16 staged clips and telemetry, and the report) are
+deleted; the 15 sealed versions stay, and the command exits with code 75:
 
 ```text
-Cleanup: deleted 16 version(s), released 0 legal hold(s), 15 still locked (retry after 2026-12-09T14:37:49Z)
+Cleanup: deleted 17 version(s), released 0 legal hold(s), 15 still locked (retry after 2026-12-09T14:44:17Z)
 ```
 
 ## 10. Later: the logged reads
@@ -134,12 +135,21 @@ uv run incident-evidence audit --prefix $P --incident INC-0042 --redact
 
 Expected: the report now lists the `GET_OBJECT` reads that step 6 made, each with time, key,
 HTTP status and a `requester-<hash>` pseudonym, and the last line says
-`Delayed read check: FOUND`. Exit code 75 with `PENDING` means no log has been delivered
-since those reads yet: rerun later. Step 11 deletes the objects, but the receipt in
-`.local/receipts/` keeps the manifest, so the audit also works after cleanup.
+`Delayed read check: FOUND (14 found, 0 not yet in the logs)`. Run too early, it exits with
+code 75 and says:
+
+```text
+Delayed read check: PENDING (0 found, 14 not yet in the logs)
+  No access log delivered after these reads yet; B2 delivers most within a few hours. Rerun this command later.
+```
+
+Step 11 deletes the objects, but the receipt in `.local/receipts/` keeps the manifest, so
+the audit also works after cleanup (the report then shows each object as `missing` and its
+manifest source as the local receipt).
 
 The parser itself can be checked offline against the committed sample log
-`examples/access-log-sample.txt`: `uv run pytest -q tests/test_accesslogs.py`.
+`examples/access-log-sample.txt`: `uv run pytest -q tests/test_accesslogs.py`. Expected:
+`6 passed`.
 
 ## 11. Clean up
 
@@ -147,5 +157,10 @@ The parser itself can be checked offline against the committed sample log
 uv run incident-evidence cleanup --prefix $P --wait
 ```
 
-Expected: it waits for the retention date, then deletes every version this walkthrough wrote:
-`Cleanup: deleted 16 version(s), released 0 legal hold(s), 0 still locked`.
+Expected: it announces the wait (`Waiting 67s for retention to expire ...`, counting down on
+stderr), then deletes the remaining versions this walkthrough wrote (the sealed copies, the
+manifest, the locked release and model files, and any later report):
+
+```text
+Cleanup: deleted 16 version(s), released 0 legal hold(s), 0 still locked
+```
