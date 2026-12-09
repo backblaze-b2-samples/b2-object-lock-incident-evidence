@@ -190,6 +190,7 @@ Recorded on 2026-12-09 against a dedicated Object Lock test bucket, governance m
 | Request with the governance bypass header | refused by the CLI, never sent |
 | Overwrite of a sealed key | B2 creates a new version; the sealed version reads back with the same SHA-256 and the report flags the new one |
 | Legal hold ON at seal, then OFF | both read back on all 15 versions with `get_object_legal_hold` |
+| `hold --off` on one incident while a second open incident links the same model and dataset versions | the 6 shared versions stay ON; the incident's own clips, telemetry and manifest go OFF |
 | Read back through the CLI | 14 of 14 objects match the manifest in size and SHA-256; the manifest's own SHA-256 matches the seal receipt |
 | Cleanup after retention | every version the run wrote deleted; 0 versions and 0 delete markers left under the prefix |
 | Locked PutObject without `Content-MD5` (with `when_required` checksums) | B2 closes the connection and writes nothing; the CLI now refuses to send such a request |
