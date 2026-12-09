@@ -9,7 +9,7 @@ import json
 import os
 import time
 
-STATE_DIR = os.environ.get("INCIDENT_EVIDENCE_STATE_DIR", ".local")
+STATE_DIR = ".local"
 
 
 def slug(prefix):

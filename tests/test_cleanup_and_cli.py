@@ -8,7 +8,7 @@ from incident_evidence import cleanup, cli, local_state
 from incident_evidence.config import Config
 from incident_evidence.progress import Progress
 
-CFG = Config("id", "secret", "bucket", "us-west-004", None, None, None)
+CFG = Config("id", "secret", "bucket", "xx-test-001", None, None, None)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -84,7 +84,7 @@ def test_cleanup_refuses_bucket_root():
 
 
 ENV = {"B2_APPLICATION_KEY_ID": "id-value", "B2_APPLICATION_KEY": "very-secret-value",
-       "B2_BUCKET_NAME": "bucket", "B2_REGION": "us-west-004"}
+       "B2_BUCKET_NAME": "bucket", "B2_REGION": "xx-test-001"}
 
 
 def test_cli_compliance_needs_confirmation(monkeypatch, capsys):

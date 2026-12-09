@@ -64,8 +64,8 @@ def from_env(env=None):
         raise ConfigError("missing %s; copy .env.example to .env and fill it in"
                           % ", ".join(missing))
     if not REGION_RE.match(values["B2_REGION"]):
-        raise ConfigError("B2_REGION must look like us-west-004 (the region in your bucket's "
-                          "S3 endpoint)")
+        raise ConfigError("B2_REGION must be the region slug from your bucket's S3 endpoint "
+                          "(s3.<region>.backblazeb2.com), three parts like xx-name-000")
     log_id, log_key = values["B2_LOG_APPLICATION_KEY_ID"], values["B2_LOG_APPLICATION_KEY"]
     if bool(log_id) != bool(log_key):
         raise ConfigError("set both B2_LOG_APPLICATION_KEY_ID and B2_LOG_APPLICATION_KEY, or "

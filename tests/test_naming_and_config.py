@@ -74,12 +74,12 @@ def test_key_layout():
 
 
 GOOD = {"B2_APPLICATION_KEY_ID": "id-value", "B2_APPLICATION_KEY": "secret-value-123",
-        "B2_BUCKET_NAME": "bucket", "B2_REGION": "us-west-004"}
+        "B2_BUCKET_NAME": "bucket", "B2_REGION": "xx-test-001"}
 
 
 def test_config_ok_and_repr_hides_secrets():
     cfg = config.from_env(dict(GOOD))
-    assert cfg.endpoint == "https://s3.us-west-004.backblazeb2.com"
+    assert cfg.endpoint == "https://s3.xx-test-001.backblazeb2.com"
     assert "secret-value-123" not in repr(cfg) and "id-value" not in repr(cfg)
 
 
@@ -92,6 +92,6 @@ def test_config_errors_name_variables_not_values():
     with pytest.raises(ConfigError, match="placeholder"):
         config.from_env(dict(GOOD, B2_BUCKET_NAME="your-object-lock-bucket"))
     with pytest.raises(ConfigError, match="B2_REGION"):
-        config.from_env(dict(GOOD, B2_REGION="https://s3.us-west-004.backblazeb2.com"))
+        config.from_env(dict(GOOD, B2_REGION="https://s3.xx-test-001.backblazeb2.com"))
     with pytest.raises(ConfigError, match="both"):
         config.from_env(dict(GOOD, B2_LOG_APPLICATION_KEY_ID="log-id"))

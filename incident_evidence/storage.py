@@ -63,7 +63,7 @@ def make_client(region, key_id, key, allow_compliance=False):
         region_name=region,
         aws_access_key_id=key_id,
         aws_secret_access_key=key,
-        config=client_config(),
+        config=client_config().merge(botocore.config.Config(user_agent_extra=USER_AGENT_EXTRA)),
     )
     client.meta.events.register("before-send.s3",
                                 functools.partial(safety_check, allow_compliance=allow_compliance))

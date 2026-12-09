@@ -18,7 +18,7 @@ class _Raw:
 @pytest.fixture
 def wire():
     """A client whose requests are captured instead of sent (after the safety hook ran)."""
-    client = storage.make_client("us-west-004", "test-key-id", "test-secret")
+    client = storage.make_client("xx-test-001", "test-key-id", "test-secret")
     sent = []
 
     def capture(request, **_):
@@ -46,7 +46,7 @@ def test_client_config_user_agent_and_checksums():
 
 def test_endpoint_is_b2_s3_compatible(wire):
     client, _ = wire
-    assert client.meta.endpoint_url == "https://s3.us-west-004.backblazeb2.com"
+    assert client.meta.endpoint_url == "https://s3.xx-test-001.backblazeb2.com"
 
 
 def test_user_agent_is_on_the_wire(wire):
@@ -116,8 +116,8 @@ def test_plain_put_still_sends_content_md5(wire):
 
 def test_log_client_falls_back_to_main_key():
     from incident_evidence.config import Config
-    cfg = Config("main-id", "main-secret", "bucket", "us-west-004", "logs", None, None)
+    cfg = Config("main-id", "main-secret", "bucket", "xx-test-001", "logs", None, None)
     c = storage.log_client(cfg)
     assert c._request_signer._credentials.access_key == "main-id"
-    cfg2 = Config("main-id", "main-secret", "bucket", "us-west-004", "logs", "log-id", "log-secret")
+    cfg2 = Config("main-id", "main-secret", "bucket", "xx-test-001", "logs", "log-id", "log-secret")
     assert storage.log_client(cfg2)._request_signer._credentials.access_key == "log-id"
