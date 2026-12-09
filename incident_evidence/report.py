@@ -11,6 +11,7 @@ from .local_state import Ledger, load_receipt, local_path
 from .progress import human_bytes
 
 REPORT_FORMAT = "b2-incident-evidence-report/1"
+MISSING_AFTER = timedelta(hours=3)
 
 
 def new_run_id():
@@ -231,7 +232,10 @@ def audit_reads(report, prefix, incident):
     if not missing:
         return "found", found, missing
     newest = logs["newest_log_delivered"]
-    last_read = max(r["at"] for r in missing)
-    if newest is None or newest < last_read:
+    last_read = datetime.fromisoformat(max(r["at"] for r in missing).replace("Z", "+00:00"))
+    # Records arrive out of order and in batches: call a read missing only once logs keep
+    # arriving well past the usual delivery window after it.
+    if newest is None or datetime.fromisoformat(newest.replace("Z", "+00:00")) < \
+            last_read + MISSING_AFTER:
         return "pending", found, missing
     return "missing", found, missing

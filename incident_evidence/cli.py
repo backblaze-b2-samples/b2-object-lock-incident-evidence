@@ -174,12 +174,12 @@ def run(args, progress):
             print("Delayed read check: %s (%d found, %d not yet in the logs)"
                   % (state.upper(), len(found), len(missing)))
             if state == "pending":
-                print("  No access log delivered after these reads yet; B2 delivers most "
+                print("  Some reads are not in the delivered access logs yet; B2 delivers most "
                       "within a few hours. Rerun this command later.")
                 return PENDING_EXIT
             if state == "missing":
-                print("  Logs delivered after the reads do not list them. Delivery is best "
-                      "effort; rerun later before concluding they are lost.")
+                print("  Logs delivered more than 3 hours after these reads still do not list "
+                      "them. Delivery is best effort, so they may be lost.")
                 return 6
             if state in ("not-checked", "nothing-to-check"):
                 return 2 if state == "not-checked" else 0

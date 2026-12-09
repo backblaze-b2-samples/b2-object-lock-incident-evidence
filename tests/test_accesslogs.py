@@ -72,4 +72,6 @@ def test_audit_reads_found_pending_missing(monkeypatch):
     assert report.audit_reads(fake_report(hit, "2026-12-09T15:00:00Z"), P, "INC-1")[0] == "found"
     assert report.audit_reads(fake_report([], None), P, "INC-1")[0] == "pending"
     assert report.audit_reads(fake_report([], "2026-12-09T14:10:00Z"), P, "INC-1")[0] == "pending"
+    # logs delivered just after the read can still lack it: records arrive in batches
+    assert report.audit_reads(fake_report([], "2026-12-09T14:31:00Z"), P, "INC-1")[0] == "pending"
     assert report.audit_reads(fake_report([], "2026-12-09T18:00:00Z"), P, "INC-1")[0] == "missing"

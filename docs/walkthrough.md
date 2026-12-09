@@ -135,12 +135,14 @@ uv run incident-evidence audit --prefix $P --incident INC-0042 --redact
 
 Expected: the report now lists the `GET_OBJECT` reads that step 6 made, each with time, key,
 HTTP status and a `requester-<hash>` pseudonym, and the last line says
-`Delayed read check: FOUND (14 found, 0 not yet in the logs)`. Run too early, it exits with
+`Delayed read check: FOUND (14 found, 0 not yet in the logs)` (observed on a real run:
+`logged reads (best effort): 25 from 5 log object(s)`, then that FOUND line; the 25 include
+the reads `seal` made of the release and model files). Run too early, it exits with
 code 75 and says:
 
 ```text
 Delayed read check: PENDING (0 found, 14 not yet in the logs)
-  No access log delivered after these reads yet; B2 delivers most within a few hours. Rerun this command later.
+  Some reads are not in the delivered access logs yet; B2 delivers most within a few hours. Rerun this command later.
 ```
 
 Step 11 deletes the objects, but the receipt in `.local/receipts/` keeps the manifest, so

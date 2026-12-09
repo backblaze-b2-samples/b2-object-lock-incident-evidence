@@ -71,7 +71,8 @@ Next:
   make cleanup NONCE=20261209T140907Z-a091-demo1   # after 2026-12-09T14:47:41Z, or add WAIT=1 to wait
 ```
 
-"logged reads: 0" is expected right after the demo: B2 delivers access logs with a delay.
+"logged reads: 0" is expected right after the demo: B2 delivers access logs with a delay
+(on the test bucket, from under a minute to about an hour).
 `make audit NONCE=<nonce>` is the delayed second pass: run it a few hours later and it lists
 the demo's reads and checks them against the reads this machine made.
 
@@ -193,6 +194,7 @@ Recorded on 2026-12-09 against a dedicated Object Lock test bucket, governance m
 | `hold --off` on one incident while a second open incident links the same model and dataset versions | the 6 shared versions stay ON; the incident's own clips, telemetry and manifest go OFF |
 | Read back through the CLI | 14 of 14 objects match the manifest in size and SHA-256; the manifest's own SHA-256 matches the seal receipt |
 | Cleanup after retention | every version the run wrote deleted; 0 versions and 0 delete markers left under the prefix |
+| Delayed second pass (`audit`) on real access logs | the first logs arrived about an hour after logging was enabled, later records within minutes; for two earlier runs the report listed all 14 reads `read` had made (`FOUND`), parsing records with operation names like `REST.GET.OBJECT` |
 | Locked PutObject without `Content-MD5` (with `when_required` checksums) | B2 closes the connection and writes nothing; the CLI now refuses to send such a request |
 
 `make test` repeats all of this on real B2 (it skips the real-B2 part when no credentials
