@@ -32,43 +32,43 @@ Step by step, with the test inputs in `examples/`: [docs/walkthrough.md](docs/wa
 From a real run (stdout; progress goes to stderr):
 
 ```text
-Evidence report 20261209T144617Z-775a for incident INC-20261201-robot-07
+Evidence report 20261209T160111Z-4a79 for incident INC-20261201-robot-07
   robot robot-07, window 2026-12-01T10:15:25Z to 2026-12-01T10:15:55Z
   model pick-policy/1.4.0 trained on pick-dataset/v3
-  manifest sha256 cdced25769335c9c9e36be0fcf107d087e98164e2b36605b2af7b038ae944391 (source: B2)
+  manifest sha256 bdec374f4eb96408f9833edc0b2f212b15bb81c41efd5b67002f3c88a3b85461 (source: B2)
   sealed versions (15; incident paths relative to incidents/INC-20261201-robot-07/):
-    clip      fleet/robot-07/2026-12-01/cam-front_101520-101530.avi locked (governance until 2026-12-09T14:47:41Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101520-101530.jsonl locked (governance until 2026-12-09T14:47:41Z)
-    clip      fleet/robot-07/2026-12-01/cam-front_101530-101540.avi locked (governance until 2026-12-09T14:47:41Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101530-101540.jsonl locked (governance until 2026-12-09T14:47:41Z)
-    clip      fleet/robot-07/2026-12-01/cam-front_101540-101550.avi locked (governance until 2026-12-09T14:47:41Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101540-101550.jsonl locked (governance until 2026-12-09T14:47:41Z)
-    clip      fleet/robot-07/2026-12-01/cam-front_101550-101600.avi locked (governance until 2026-12-09T14:47:41Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101550-101600.jsonl locked (governance until 2026-12-09T14:47:41Z)
-    dataset   releases/pick-dataset/v3/dataset_card.json         locked (governance until 2026-12-09T14:47:41Z)
-    dataset   releases/pick-dataset/v3/train-00000.jsonl         locked (governance until 2026-12-09T14:47:41Z)
-    dataset   releases/pick-dataset/v3/train-00001.jsonl         locked (governance until 2026-12-09T14:47:41Z)
-    model     models/pick-policy/1.4.0/config.json               locked (governance until 2026-12-09T14:47:41Z)
-    model     models/pick-policy/1.4.0/policy-weights.bin        locked (governance until 2026-12-09T14:47:41Z)
-    model     models/pick-policy/1.4.0/training.json             locked (governance until 2026-12-09T14:47:41Z)
-    manifest  manifest.json                                      locked (governance until 2026-12-09T14:47:41Z)
+    clip      fleet/robot-07/2026-12-01/cam-front_101520-101530.avi locked (governance until 2026-12-09T16:02:33Z)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101520-101530.jsonl locked (governance until 2026-12-09T16:02:33Z)
+    clip      fleet/robot-07/2026-12-01/cam-front_101530-101540.avi locked (governance until 2026-12-09T16:02:33Z)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101530-101540.jsonl locked (governance until 2026-12-09T16:02:33Z)
+    clip      fleet/robot-07/2026-12-01/cam-front_101540-101550.avi locked (governance until 2026-12-09T16:02:33Z)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101540-101550.jsonl locked (governance until 2026-12-09T16:02:33Z)
+    clip      fleet/robot-07/2026-12-01/cam-front_101550-101600.avi locked (governance until 2026-12-09T16:02:33Z)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101550-101600.jsonl locked (governance until 2026-12-09T16:02:33Z)
+    dataset   releases/pick-dataset/v3/dataset_card.json         locked (governance until 2026-12-09T16:02:33Z)
+    dataset   releases/pick-dataset/v3/train-00000.jsonl         locked (governance until 2026-12-09T16:02:33Z)
+    dataset   releases/pick-dataset/v3/train-00001.jsonl         locked (governance until 2026-12-09T16:02:33Z)
+    model     models/pick-policy/1.4.0/config.json               locked (governance until 2026-12-09T16:02:33Z)
+    model     models/pick-policy/1.4.0/policy-weights.bin        locked (governance until 2026-12-09T16:02:33Z)
+    model     models/pick-policy/1.4.0/training.json             locked (governance until 2026-12-09T16:02:33Z)
+    manifest  manifest.json                                      locked (governance until 2026-12-09T16:02:33Z)
   unsealed versions under the incident prefix (the sealed versions are unchanged):
-    fleet/robot-07/2026-12-01/cam-front_101520-101530.avi (73 bytes, written 2026-12-09T14:45:56Z)
+    fleet/robot-07/2026-12-01/cam-front_101520-101530.avi (73 bytes, written 2026-12-09T16:00:50Z)
   logged reads (best effort): 0 from 0 log object(s), newest delivered none yet
-  report written to reports/incidents/INC-20261201-robot-07/20261209T144617Z-775a.json
-  local copy: .local/reports/20261209T144617Z-775a.json
+  report written to reports/incidents/INC-20261201-robot-07/20261209T160111Z-4a79.json
+  local copy: .local/reports/20261209T160111Z-4a79.json
 
 Object Lock checks on a sealed clip:
   delete_locked_version  refused (AccessDenied)
   shorten_retention      refused (AccessDenied)
-  bypass_governance      refused by the CLI before sending
+  bypass_governance      refused by the CLI's safety check (no bypass request is ever sent)
   overwrite              new version created; sealed version unchanged (sha256 matches)
 Read back through the CLI: 14 of 14 objects match the manifest (size and sha256)
-Legal hold released on 15 version(s); retention (governance) until 2026-12-09T14:47:41Z
+Legal hold released on 15 version(s); retention (governance) until 2026-12-09T16:02:33Z
 
 Next:
-  make audit NONCE=20261209T140907Z-a091-demo1     # after access logs arrive (usually within hours)
-  make cleanup NONCE=20261209T140907Z-a091-demo1   # after 2026-12-09T14:47:41Z, or add WAIT=1 to wait
+  make audit NONCE=20261209T140907Z-a091-fix1-readme     # after access logs arrive (usually within hours)
+  make cleanup NONCE=20261209T140907Z-a091-fix1-readme   # after 2026-12-09T16:02:33Z, or add WAIT=1 to wait
 ```
 
 "logged reads: 0" is expected right after the demo: B2 delivers access logs with a delay
