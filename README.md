@@ -238,6 +238,12 @@ policy allows it.
 **What if a seal is interrupted?** No manifest is written, so the incident is not sealed.
 Rerun `seal`; the earlier partial copies are recorded in the local ledger.
 
+**Two incidents link the same model version. What happens to its legal hold?** Holds
+belong to object versions, so both incidents hold the same dataset and model versions.
+`hold --off` keeps the hold on any shared version that another incident with an active
+manifest hold still needs, and says so. (`cleanup`, which is for demo and test prefixes
+only, releases every hold the CLI placed under its prefix.)
+
 **Where is the seal receipt?** `.local/receipts/` keeps the manifest version, its SHA-256 and
 the reads this machine made; `read` and `report` check the manifest against it.
 

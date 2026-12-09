@@ -74,3 +74,31 @@ def test_every_write_is_in_the_ledger(run, b2_config):
     # 22 staged + 8 sealed copies + manifest + overwrite attempt + report
     assert len(puts) == 33
     assert all(e["key"].startswith(run["prefix"]) for e in puts)
+
+
+def test_releasing_one_incident_keeps_shared_provenance_holds(run, b2_config):
+    """Two open incidents share the model and dataset versions; releasing one keeps the other's."""
+    from incident_evidence import evidence, naming
+    client = storage.evidence_client(b2_config)
+    quiet, p = Progress(quiet=True), run["prefix"]
+    model = ("pick-policy", "1.4.0")
+    a = evidence.seal(b2_config, client, p, "INC-SHARED-A", "robot-07",
+                      naming.parse_time("2026-12-01T10:16:00Z", "s"),
+                      naming.parse_time("2026-12-01T10:16:20Z", "e"), *model,
+                      legal_hold=True, progress=quiet)
+    evidence.seal(b2_config, client, p, "INC-SHARED-B", "robot-07",
+                  naming.parse_time("2026-12-01T10:15:00Z", "s"),
+                  naming.parse_time("2026-12-01T10:15:10Z", "e"), *model,
+                  legal_hold=True, progress=quiet)
+
+    def status(o):
+        return client.get_object_legal_hold(Bucket=b2_config.bucket, Key=p + o["key"],
+                                            VersionId=o["version_id"])["LegalHold"]["Status"]
+    released, kept = evidence.hold(b2_config, client, p, "INC-SHARED-A", False, quiet)
+    objs = a["manifest"]["objects"]
+    assert kept == 6 and released == len(objs) + 1 - 6
+    assert all(status(o) == "ON" for o in objs if o["role"] in ("dataset", "model"))
+    assert all(status(o) == "OFF" for o in objs if o["role"] in ("clip", "telemetry"))
+    released_b, kept_b = evidence.hold(b2_config, client, p, "INC-SHARED-B", False, quiet)
+    assert kept_b == 0
+    assert all(status(o) == "OFF" for o in objs)

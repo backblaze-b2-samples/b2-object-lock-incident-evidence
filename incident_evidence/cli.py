@@ -146,9 +146,12 @@ def run(args, progress):
                               if m["lock"]["retain_until"] else "no retention",
                               ", legal hold ON" if m["lock"]["legal_hold"] else ""))
     elif args.command == "hold":
-        n = evidence.hold(cfg, client, prefix, naming.check_id(args.incident, "--incident"),
-                          args.on, progress)
-        print("Legal hold %s on %d version(s)" % ("ON" if args.on else "OFF", n))
+        n, kept = evidence.hold(cfg, client, prefix,
+                                naming.check_id(args.incident, "--incident"), args.on, progress)
+        print("Legal hold %s on %d version(s)%s" % (
+            "ON" if args.on else "OFF", n,
+            "; kept ON on %d shared version(s) held by another open incident" % kept
+            if kept else ""))
     elif args.command == "read":
         incident = naming.check_id(args.incident, "--incident")
         out = args.out or os.path.join(".local", "downloads", incident)

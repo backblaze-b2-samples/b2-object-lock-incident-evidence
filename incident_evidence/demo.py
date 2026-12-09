@@ -85,7 +85,7 @@ def run(cfg, nonce, progress, examples_dir=EXAMPLES, log_client=None):
     results["retain_until"] = manifest["lock"]["retain_until"]
     clip = next(o for o in manifest["objects"] if o["role"] == "clip")
     results["checks"] = refusal_checks(cfg, client, prefix, clip, progress)
-    results["hold_released"] = evidence.hold(cfg, client, prefix, INCIDENT, False, progress)
+    results["hold_released"], _ = evidence.hold(cfg, client, prefix, INCIDENT, False, progress)
     out_dir = os.path.dirname(local_path("downloads", nonce, ".keep"))
     results["read"] = evidence.read(cfg, client, prefix, INCIDENT, out_dir, progress)
     rep = report.build(cfg, client, log_client, prefix, INCIDENT, redact=True,

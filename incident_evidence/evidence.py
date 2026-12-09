@@ -257,6 +257,38 @@ def resolve_manifest(client, bucket, prefix, incident):
     return manifest, sealed, sha, len(versions) - 1, "B2"
 
 
+def shared_holds(client, bucket, prefix, incident):
+    """Provenance versions that another open incident (manifest hold ON) still holds.
+
+    Legal holds belong to object versions, not incidents: two incidents linked to the same
+    dataset release or model version share those versions, so releasing one incident must
+    not release the other's hold.
+    """
+    keep = {}
+    root = prefix + "incidents/"
+    for obj in storage.list_objects(client, bucket, root):
+        key = obj["Key"]
+        other = key[len(root):].split("/", 1)[0]
+        if not key.endswith("/manifest.json") or key.count("/") != root.count("/") + 1 \
+                or other == incident:
+            continue
+        try:
+            manifest, mvid, *_ = resolve_manifest(client, bucket, prefix, other)
+            status = client.get_object_legal_hold(Bucket=bucket, Key=key, VersionId=mvid)
+        except EvidenceError:
+            continue
+        except Exception as e:
+            if error_code(e) in ("NoSuchObjectLockConfiguration", "InvalidRequest"):
+                continue
+            raise translate(e, "read legal hold of incident %s" % other) from None
+        if status.get("LegalHold", {}).get("Status") != "ON":
+            continue
+        for o in manifest.get("objects", []):
+            if o.get("role") in ("dataset", "model"):
+                keep[(prefix + o["key"], o["version_id"])] = other
+    return keep
+
+
 def hold(cfg, client, prefix, incident, on, progress):
     manifest, mvid, _, _, source = resolve_manifest(client, cfg.bucket, prefix, incident)
     if source != "B2":
@@ -264,6 +296,15 @@ def hold(cfg, client, prefix, incident, on, progress):
     ledger = Ledger(cfg.bucket, prefix)
     targets = [(prefix + o["key"], o["version_id"]) for o in manifest["objects"]]
     targets.append((naming.manifest_key(prefix, incident), mvid))
+    kept = {}
+    if not on:
+        shared = shared_holds(client, cfg.bucket, prefix, incident)
+        kept = {t: shared[t] for t in targets if t in shared}
+        targets = [t for t in targets if t not in kept]
+        if kept:
+            progress.say("Keeping the hold on %d shared provenance version(s) that open "
+                         "incident(s) %s also hold" % (len(kept), ", ".join(sorted(set(
+                             kept.values())))))
     progress.say("%s legal hold on %d object version(s) ..." % ("Placing" if on else "Releasing",
                                                                 len(targets)))
     for n, (key, vid) in enumerate(targets, 1):
@@ -280,7 +321,7 @@ def hold(cfg, client, prefix, incident, on, progress):
     want = "ON" if on else "OFF"
     if any(s != want for s in statuses):
         raise IntegrityError("legal hold read back does not match %s on every version" % want)
-    return len(targets)
+    return len(targets), len(kept)
 
 
 def read(cfg, client, prefix, incident, out_dir, progress):
