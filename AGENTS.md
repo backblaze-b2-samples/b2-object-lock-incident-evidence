@@ -32,7 +32,7 @@ bucket access logs.
 | Unit tests only | `make unit` | No |
 | Tests (unit + real B2, about 3 minutes) | `make test` (optional `NONCE=<nonce>`) | Yes for the real-B2 part; it skips without them |
 | Demo against real B2 | `make demo` (optional `NONCE=<nonce>`) | Yes |
-| Delayed log check | `make audit NONCE=<nonce>` (exit 75 = logs not delivered yet) | Yes |
+| Delayed log check | `make audit NONCE=<nonce>` (while reads are pending the CLI exits 75 and make reports the target as failed, exit 2; `uv run incident-evidence audit ...` returns 75 directly) | Yes |
 | Cleanup | `make cleanup NONCE=<nonce> [WAIT=1]` | Yes |
 
 ## B2 integration
@@ -59,7 +59,13 @@ bucket access logs.
 
 - Credentials, bucket names, account and bucket ids, key ids from access logs, IPs, tokens and
   signed URLs never reach output, logs or commits. `.env` and `.local/` stay gitignored.
-  Console output shows requesters only as `requester-<hash>` pseudonyms.
+  Requesters from access logs appear only as `requester-<hash>` pseudonyms, on the console
+  and in report files; raw key ids and IPs reach a report file only with the explicit
+  `--keep-identities` flag. Report files keep version ids (they pin the evidence, as the
+  manifest does); `--redact` drops them for sharing.
+- A version without a hold or retention makes B2 answer `ObjectLockConfigurationNotFoundError`:
+  read lock state only through `storage.read_legal_hold` / `storage.read_retention`, which
+  treat that as "none".
 - Never add code that sends the governance bypass header, and never use compliance mode in
   tests or the demo (`tests/test_cleanup_and_cli.py` and `tests/test_storage.py` enforce it).
 - The manifest is written last, so an interrupted seal is never presented as sealed.

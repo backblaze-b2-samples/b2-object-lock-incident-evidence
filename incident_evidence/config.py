@@ -48,8 +48,8 @@ class Config:
 def _get(env, name):
     value = (env.get(name) or "").strip()
     if value and PLACEHOLDER_RE.match(value):
-        raise ConfigError("%s still holds the placeholder from .env.example; set a real value"
-                          % name)
+        raise ConfigError("%s still holds the placeholder from .env.example; set a real value, "
+                          "or remove or comment out the line if the setting is optional" % name)
     return value or None
 
 

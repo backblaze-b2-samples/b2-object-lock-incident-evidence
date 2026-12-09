@@ -40,7 +40,7 @@ def test_malformed_lines_are_skipped():
 def test_matching_reads_filters_dedupes_and_redacts():
     recs = records()
     keys = {INC + "manifest.json", "demo/releases/ds/v3/train-00000.jsonl"}
-    reads = accesslogs.matching_reads(recs, "example-evidence-bucket", keys, INC, redact=True)
+    reads = accesslogs.matching_reads(recs, "example-evidence-bucket", keys, INC)
     got = [(r["operation"], r["key"]) for r in reads]
     # PUTs, another bucket, unrelated keys and the duplicated record are left out
     assert ("GET_OBJECT", INC + "manifest.json") in got
@@ -51,7 +51,8 @@ def test_matching_reads_filters_dedupes_and_redacts():
     assert "identity:applicationKey" not in text and "203.0.113." not in text
     assert all(r["requester"].startswith("requester-") or r["requester"] == "anonymous"
                for r in reads)
-    full = accesslogs.matching_reads(recs, "example-evidence-bucket", keys, INC, redact=False)
+    full = accesslogs.matching_reads(recs, "example-evidence-bucket", keys, INC,
+                                     keep_identities=True)
     assert any(r.get("remote_ip") for r in full)
 
 

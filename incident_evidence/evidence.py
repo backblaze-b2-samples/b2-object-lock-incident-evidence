@@ -91,14 +91,7 @@ def _lock_in_place(client, bucket, key, version_id, mode, retain_until, legal_ho
     """Retention (never shortened) and/or a legal hold on an existing version."""
     kept_until = None
     if retain_until is not None:
-        try:
-            cur = client.get_object_retention(Bucket=bucket, Key=key, VersionId=version_id)
-            cur_until = cur.get("Retention", {}).get("RetainUntilDate")
-        except Exception as e:
-            if error_code(e) not in ("NoSuchObjectLockConfiguration", "404", "NoSuchKey",
-                                     "InvalidRequest", "ObjectLockConfigurationNotFoundError"):
-                raise translate(e, "read retention of %s" % key) from None
-            cur_until = None
+        _, cur_until = storage.read_retention(client, bucket, key, version_id)
         if cur_until and cur_until >= retain_until:
             kept_until = cur_until  # already retained at least as long: never shorten
         else:
@@ -274,15 +267,10 @@ def shared_holds(client, bucket, prefix, incident):
             continue
         try:
             manifest, mvid, *_ = resolve_manifest(client, bucket, prefix, other)
-            status = client.get_object_legal_hold(Bucket=bucket, Key=key, VersionId=mvid)
         except EvidenceError:
-            continue
-        except Exception as e:
-            if error_code(e) in ("NoSuchObjectLockConfiguration", "InvalidRequest"):
-                continue
-            raise translate(e, "read legal hold of incident %s" % other) from None
-        if status.get("LegalHold", {}).get("Status") != "ON":
-            continue
+            continue          # not a readable sealed incident: it holds nothing
+        if storage.read_legal_hold(client, bucket, key, mvid) != "ON":
+            continue          # retention-only or released incident
         for o in manifest.get("objects", []):
             if o.get("role") in ("dataset", "model"):
                 keep[(prefix + o["key"], o["version_id"])] = other
@@ -311,13 +299,7 @@ def hold(cfg, client, prefix, incident, on, progress):
         set_hold(client, cfg.bucket, key, vid, on)
         ledger.record("hold", key, vid, legal_hold=on)
         progress.step(n, len(targets), "%s %s" % ("ON " if on else "OFF", key[len(prefix):]))
-    statuses = []
-    for key, vid in targets:
-        try:
-            r = client.get_object_legal_hold(Bucket=cfg.bucket, Key=key, VersionId=vid)
-            statuses.append(r.get("LegalHold", {}).get("Status"))
-        except Exception as e:
-            raise translate(e, "read legal hold of %s" % key) from None
+    statuses = [storage.read_legal_hold(client, cfg.bucket, key, vid) for key, vid in targets]
     want = "ON" if on else "OFF"
     if any(s != want for s in statuses):
         raise IntegrityError("legal hold read back does not match %s on every version" % want)

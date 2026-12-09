@@ -83,7 +83,10 @@ def build_parser():
                         help="prefix of the access-log objects in B2_LOG_BUCKET_NAME")
         sp.add_argument("--max-log-files", type=int, default=5000)
         sp.add_argument("--redact", action="store_true",
-                        help="drop version ids, requester identities and IPs from the report")
+                        help="also drop version ids from the report (for sharing it)")
+        sp.add_argument("--keep-identities", action="store_true",
+                        help="keep raw requester key ids and IPs from the access logs in the "
+                             "report file (default: pseudonyms only)")
         sp.add_argument("--json", action="store_true", help="print the report JSON to stdout")
 
     sp = add("cleanup", "delete the versions this CLI wrote under --prefix, after retention")
@@ -163,7 +166,8 @@ def run(args, progress):
         incident = naming.check_id(args.incident, "--incident")
         rep = report.build(cfg, client, storage.log_client(cfg), prefix, incident,
                            log_prefix=args.log_prefix, max_log_files=args.max_log_files,
-                           redact=args.redact, progress=progress)
+                           redact=args.redact, keep_identities=args.keep_identities,
+                           progress=progress)
         if args.json:
             print(json.dumps({k: v for k, v in rep.items() if not k.startswith("_")},
                              indent=2, sort_keys=True, default=str))

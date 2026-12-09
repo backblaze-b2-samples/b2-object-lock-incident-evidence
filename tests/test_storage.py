@@ -93,7 +93,7 @@ def test_no_sample_code_path_sets_the_bypass_flag():
     import pathlib
     root = pathlib.Path(storage.__file__).parent
     flag = "BypassGovernance" + "Retention=True"
-    offenders = [p.name for p in root.glob("*.py") if p.name != "demo.py" and flag in p.read_text()]
+    offenders = [p.name for p in root.glob("*.py") if flag in p.read_text()]
     assert offenders == []
 
 

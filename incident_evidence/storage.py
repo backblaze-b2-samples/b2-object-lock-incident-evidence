@@ -16,7 +16,7 @@ import tempfile
 import boto3
 import botocore.config
 
-from .errors import SafetyRefusal, translate
+from .errors import SafetyRefusal, error_code, translate
 
 USER_AGENT_EXTRA = "b2ai-object-lock-incident-evidence"
 BYPASS_HEADER = "x-amz-bypass-governance-retention"
@@ -181,3 +181,33 @@ def list_prefix_versions(client, bucket, prefix):
     except Exception as e:
         raise translate(e, "list versions under %s" % prefix) from None
     return out
+
+
+# Error codes B2 / S3 return when a version simply has no retention or no legal hold
+# (B2 answers ObjectLockConfigurationNotFoundError), or when the version is gone.
+NO_LOCK_CODES = frozenset({"ObjectLockConfigurationNotFoundError",
+                           "NoSuchObjectLockConfiguration", "InvalidRequest",
+                           "NoSuchKey", "NoSuchVersion", "404", "NotFound"})
+
+
+def read_legal_hold(client, bucket, key, version_id):
+    """'ON' or 'OFF' for one version; a version without a hold reads as 'OFF'."""
+    try:
+        r = client.get_object_legal_hold(Bucket=bucket, Key=key, VersionId=version_id)
+    except Exception as e:
+        if error_code(e) in NO_LOCK_CODES:
+            return "OFF"
+        raise translate(e, "read legal hold of %s" % key) from None
+    return r.get("LegalHold", {}).get("Status") or "OFF"
+
+
+def read_retention(client, bucket, key, version_id):
+    """(mode, retain_until) for one version; (None, None) when it has no retention."""
+    try:
+        r = client.get_object_retention(Bucket=bucket, Key=key, VersionId=version_id)
+    except Exception as e:
+        if error_code(e) in NO_LOCK_CODES:
+            return None, None
+        raise translate(e, "read retention of %s" % key) from None
+    ret = r.get("Retention", {})
+    return ret.get("Mode"), ret.get("RetainUntilDate")

@@ -27,24 +27,8 @@ def lock_status(client, bucket, key, version_id):
             return {"present": False}
         raise translate(e, "read %s" % key) from None
     out = {"present": True, "size": head.get("ContentLength")}
-    try:
-        r = client.get_object_retention(Bucket=bucket, Key=key, VersionId=version_id)
-        ret = r.get("Retention", {})
-        out["mode"] = ret.get("Mode")
-        out["retain_until"] = ret.get("RetainUntilDate")
-    except Exception as e:
-        if error_code(e) not in ("NoSuchObjectLockConfiguration", "InvalidRequest",
-                                 "ObjectLockConfigurationNotFoundError"):
-            raise translate(e, "read retention of %s" % key) from None
-        out["mode"], out["retain_until"] = None, None
-    try:
-        r = client.get_object_legal_hold(Bucket=bucket, Key=key, VersionId=version_id)
-        out["legal_hold"] = r.get("LegalHold", {}).get("Status")
-    except Exception as e:
-        if error_code(e) not in ("NoSuchObjectLockConfiguration", "InvalidRequest",
-                                 "ObjectLockConfigurationNotFoundError"):
-            raise translate(e, "read legal hold of %s" % key) from None
-        out["legal_hold"] = None
+    out["mode"], out["retain_until"] = storage.read_retention(client, bucket, key, version_id)
+    out["legal_hold"] = storage.read_legal_hold(client, bucket, key, version_id)
     return out
 
 
@@ -62,12 +46,13 @@ def describe(status, at):
     return ", ".join(parts) or "not locked"
 
 
-def scan_logs(cfg, client, since, keys, key_prefix, log_prefix, max_files, redact, progress):
+def scan_logs(cfg, client, since, keys, key_prefix, log_prefix, max_files, keep_identities,
+              progress):
     """Read delivered log objects since `since`; return the logged reads and coverage."""
     objs = storage.list_objects(client, cfg.log_bucket, log_prefix,
                                 start_after=accesslogs.start_after(log_prefix, since))
     truncated = len(objs) > max_files
-    objs = objs[:max_files]
+    objs = objs[-max_files:] if truncated else objs   # keep the newest log objects
     total = sum(o["Size"] for o in objs)
     progress.say("Reading %d access-log object(s), %s ..." % (len(objs), human_bytes(total)))
     reads, newest, records = [], None, 0
@@ -75,7 +60,8 @@ def scan_logs(cfg, client, since, keys, key_prefix, log_prefix, max_files, redac
         spool, *_ = storage.download_spooled(client, cfg.log_bucket, o["Key"])
         recs = accesslogs.parse(spool.read().decode("utf-8", errors="replace"))
         records += len(recs)
-        reads += accesslogs.matching_reads(recs, cfg.bucket, keys, key_prefix, redact)
+        reads += accesslogs.matching_reads(recs, cfg.bucket, keys, key_prefix,
+                                           keep_identities)
         t = accesslogs.log_key_time(o["Key"], o.get("LastModified"))
         newest = max(newest, t) if newest and t else (t or newest)
         if n % 25 == 0 or n == len(objs):
@@ -92,7 +78,9 @@ def scan_logs(cfg, client, since, keys, key_prefix, log_prefix, max_files, redac
 
 
 def build(cfg, client, log_client, prefix, incident, log_prefix="access-logs/",
-          max_log_files=5000, redact=False, progress=None, write=True):
+          max_log_files=5000, redact=False, keep_identities=False, progress=None, write=True):
+    """The evidence report. Requester identities and IPs from the logs are pseudonymized
+    unless keep_identities; redact also drops version ids (for sharing the report)."""
     at = datetime.now(timezone.utc)
     manifest, mvid, msha, other_versions, source = resolve_manifest(client, cfg.bucket, prefix,
                                                                     incident)
@@ -106,7 +94,8 @@ def build(cfg, client, log_client, prefix, incident, log_prefix="access-logs/",
     for n, (o, key, vid) in enumerate(targets, 1):
         st = lock_status(client, cfg.bucket, key, vid)
         rows.append({"role": o["role"], "key": o["key"], "sha256": o.get("sha256"),
-                     "size": o.get("size"), "version_id": vid, "status": describe(st, at),
+                     "size": o["size"] if o.get("size") is not None else st.get("size"),
+                     "version_id": vid, "status": describe(st, at),
                      "mode": st.get("mode"),
                      "retain_until": naming.iso(st["retain_until"]) if st.get("retain_until")
                      else None,
@@ -127,7 +116,7 @@ def build(cfg, client, log_client, prefix, incident, log_prefix="access-logs/",
         keys = {prefix + o["key"] for o in objs} | {mkey}
         try:
             scan = scan_logs(cfg, log_client, since - timedelta(minutes=5), keys, ipfx,
-                             log_prefix, max_log_files, redact, progress)
+                             log_prefix, max_log_files, keep_identities, progress)
             logs = dict(scan, status="checked", note=(
                 "Best effort: B2 delivers access logs within hours, possibly incomplete or "
                 "duplicated. Listed reads are evidence of reads, not a complete record."))
@@ -146,7 +135,7 @@ def build(cfg, client, log_client, prefix, incident, log_prefix="access-logs/",
         "logged_reads": logs,
     }
     if redact:
-        report["redacted"] = "version ids, requester identities and IPs removed"
+        report["redacted"] = "version ids removed"
         report["manifest"]["version_id"] = None
         for r in rows:
             r["version_id"] = None

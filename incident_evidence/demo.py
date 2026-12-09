@@ -7,6 +7,8 @@ import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from botocore.awsrequest import AWSRequest
+
 from . import evidence, naming, report, storage
 from .errors import EvidenceError, IntegrityError, SafetyRefusal, error_code
 from .local_state import Ledger, local_path
@@ -29,6 +31,20 @@ def demo_prefix(nonce):
     return "create-sample/%s/%s/" % (REPO, nonce)
 
 
+def bypass_check():
+    """Show the client's safety check refusing the governance bypass header.
+
+    The probe is a local request object handed straight to storage.safety_check, the same
+    hook every client runs before sending; no bypass request is ever built for B2."""
+    probe = AWSRequest(method="DELETE", url="https://b2.invalid/object?versionId=probe",
+                       headers={storage.BYPASS_HEADER: "true"})
+    try:
+        storage.safety_check(probe)
+    except SafetyRefusal:
+        return "refused by the CLI's safety check (no bypass request is ever sent)"
+    return "NOT REFUSED"
+
+
 def refusal_checks(cfg, client, prefix, entry, progress):
     """Try to delete, shorten and overwrite one sealed version; every attempt must fail."""
     key, vid = prefix + entry["key"], entry["version_id"]
@@ -47,14 +63,7 @@ def refusal_checks(cfg, client, prefix, entry, progress):
         out["shorten_retention"] = "NOT REFUSED"
     except Exception as e:
         out["shorten_retention"] = "refused (%s)" % (error_code(e) or type(e).__name__)
-    try:
-        client.delete_object(Bucket=cfg.bucket, Key=key, VersionId=vid,
-                             BypassGovernanceRetention=True)
-        out["bypass_governance"] = "NOT REFUSED"
-    except SafetyRefusal:
-        out["bypass_governance"] = "refused by the CLI before sending"
-    except Exception as e:
-        out["bypass_governance"] = "NOT REFUSED LOCALLY (%s)" % type(e).__name__
+    out["bypass_governance"] = bypass_check()
     tampered = b"tampered copy written by the demo to show an overwrite cannot replace it\n"
     new_vid = storage.put_bytes(client, cfg.bucket, key, tampered, "text/plain")
     Ledger(cfg.bucket, prefix).record("put", key, new_vid, retain_until=None, legal_hold=False)

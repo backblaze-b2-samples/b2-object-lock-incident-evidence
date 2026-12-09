@@ -93,8 +93,11 @@ def start_after(log_prefix, since):
     return log_prefix + (since - timedelta(minutes=15)).strftime("%Y-%m-%d-%H-%M-%S")
 
 
-def matching_reads(records, bucket, keys, key_prefix, redact=True):
-    """Successful reads of the given keys (or any key under key_prefix) in `bucket`."""
+def matching_reads(records, bucket, keys, key_prefix, keep_identities=False):
+    """GET reads (any HTTP status) of the given keys, or any key under key_prefix, in `bucket`.
+
+    Requesters are pseudonymized; the raw key id and remote IP are kept only when
+    keep_identities is set."""
     out, seen = [], set()
     for r in records:
         if r.get("bucket") != bucket or not r.get("key") or not is_read(r):
@@ -109,7 +112,7 @@ def matching_reads(records, bucket, keys, key_prefix, redact=True):
                 "key": r["key"], "http_status": r["http_status"],
                 "bytes_sent": None if r.get("bytes_sent") is None else _int(r["bytes_sent"]),
                 "requester": pseudonym(r.get("requester"))}
-        if not redact:
+        if keep_identities:
             item["requester_identity"] = r.get("requester")
             item["remote_ip"] = r.get("remote_ip")
         out.append(item)

@@ -6,6 +6,7 @@ a new one, and at the end waits for the 2-minute retention to expire and deletes
 the versions it wrote.
 """
 import os
+import sys
 
 import pytest
 
@@ -19,7 +20,9 @@ pytestmark = pytest.mark.b2
 @pytest.fixture(scope="module")
 def run(b2_config):
     nonce = os.environ.get("NONCE") or demo.new_nonce()
-    progress = Progress()
+    progress = Progress(stream=sys.__stderr__)        # live on stderr despite pytest capture
+    progress.say("Real-B2 test under create-sample/b2-object-lock-incident-evidence/%s/: "
+                 "full flow, then a 2-minute retention wait before cleanup" % nonce)
     results = demo.run(b2_config, nonce, progress)
     yield results
     client = storage.evidence_client(b2_config)
@@ -46,7 +49,7 @@ def test_locked_versions_refuse_delete_shorten_and_overwrite(run):
     c = run["checks"]
     assert c["delete_locked_version"] == "refused (AccessDenied)"
     assert c["shorten_retention"] == "refused (AccessDenied)"
-    assert c["bypass_governance"] == "refused by the CLI before sending"
+    assert c["bypass_governance"].startswith("refused by the CLI's safety check")
     assert c["overwrite"].startswith("new version created; sealed version unchanged")
 
 
@@ -102,3 +105,25 @@ def test_releasing_one_incident_keeps_shared_provenance_holds(run, b2_config):
     released_b, kept_b = evidence.hold(b2_config, client, p, "INC-SHARED-B", False, quiet)
     assert kept_b == 0
     assert all(status(o) == "OFF" for o in objs)
+
+
+def test_hold_off_next_to_a_retention_only_incident(run, b2_config):
+    """Regression (real B2): B2 answers ObjectLockConfigurationNotFoundError for the legal hold
+    of a retention-only incident; releasing another incident must still work."""
+    from datetime import timedelta
+
+    from incident_evidence import evidence, naming
+    client = storage.evidence_client(b2_config)
+    quiet, p = Progress(quiet=True), run["prefix"]
+    evidence.seal(b2_config, client, p, "INC-RET-ONLY", "robot-07",
+                  naming.parse_time("2026-12-01T10:16:00Z", "s"),
+                  naming.parse_time("2026-12-01T10:16:20Z", "e"), "pick-policy", "1.4.0",
+                  retain_for=timedelta(minutes=2), progress=quiet)
+    h = evidence.seal(b2_config, client, p, "INC-HOLD-ONLY", "robot-07",
+                      naming.parse_time("2026-12-01T10:15:05Z", "s"),
+                      naming.parse_time("2026-12-01T10:15:06Z", "e"), "pick-policy", "1.4.0",
+                      legal_hold=True, progress=quiet)
+    released, kept = evidence.hold(b2_config, client, p, "INC-HOLD-ONLY", False, quiet)
+    assert kept == 0 and released == len(h["manifest"]["objects"]) + 1
+    assert all(storage.read_legal_hold(client, b2_config.bucket, p + o["key"], o["version_id"])
+               == "OFF" for o in h["manifest"]["objects"])

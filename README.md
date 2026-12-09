@@ -19,8 +19,8 @@ cp .env.example .env   # then fill in your B2 values
 make demo
 ```
 
-`make demo` uploads the synthetic incident bundle from `examples/` under
-`create-sample/b2-object-lock-incident-evidence/<nonce>/`, seals one incident in
+`make demo` uploads the synthetic incident bundle from `examples/` under a fresh demo
+prefix in your bucket (it prints the prefix and a run id first), seals one incident in
 **governance** mode for 2 minutes with a legal hold, tries to delete, shorten and overwrite a
 locked version, releases the hold, reads everything back and prints the evidence report. It
 takes about a minute.
@@ -107,7 +107,8 @@ keys or bucket settings.
      and legal hold capabilities) and a **Read Only** key restricted to the log bucket
      (`B2_LOG_APPLICATION_KEY_ID` / `B2_LOG_APPLICATION_KEY`); or
    - [b2 CLI](https://www.backblaze.com/docs/cloud-storage-command-line-tools): one key for
-     both buckets, and leave the `B2_LOG_*` key variables unset:
+     both buckets, and leave `B2_LOG_APPLICATION_KEY_ID` / `B2_LOG_APPLICATION_KEY`
+     commented out:
 
      ```bash
      b2 key create --bucket <evidence-bucket> --bucket <log-bucket> incident-evidence \
@@ -117,8 +118,10 @@ keys or bucket settings.
    The CLI never needs `bypassGovernance`; it refuses to send that header even when the key
    has it.
 
-Then fill in `.env`: `B2_BUCKET_NAME`, `B2_REGION` (for example `us-west-004`, from the
-bucket's S3 endpoint), the key pair(s) and `B2_LOG_BUCKET_NAME`.
+Then fill in `.env`: the key pair, `B2_BUCKET_NAME` and `B2_REGION` (for example
+`us-west-004`, from the bucket's S3 endpoint). For the read audit, uncomment and set
+`B2_LOG_BUCKET_NAME`, and the `B2_LOG_*` key pair if you made a separate log key. Optional
+lines you do not use can stay commented out or be removed.
 
 ## Use it on your own data
 
@@ -188,9 +191,10 @@ Recorded on 2026-12-09 against a dedicated Object Lock test bucket, governance m
 |---|---|
 | `delete_object` on a locked version (no bypass header) | refused, `AccessDenied` |
 | `put_object_retention` with an earlier date | refused, `AccessDenied` |
-| Request with the governance bypass header | refused by the CLI, never sent |
+| Request with the governance bypass header | refused by the client's safety check before sending; the demo shows the check on a local probe and never builds a bypass request for B2 |
 | Overwrite of a sealed key | B2 creates a new version; the sealed version reads back with the same SHA-256 and the report flags the new one |
 | Legal hold ON at seal, then OFF | both read back on all 15 versions with `get_object_legal_hold` |
+| `hold --off` on one incident while another incident was sealed with retention only (B2 answers `ObjectLockConfigurationNotFoundError` for its legal hold) | treated as "no hold"; the release succeeds and reads back OFF |
 | `hold --off` on one incident while a second open incident links the same model and dataset versions | the 6 shared versions stay ON; the incident's own clips, telemetry and manifest go OFF |
 | Read back through the CLI | 14 of 14 objects match the manifest in size and SHA-256; the manifest's own SHA-256 matches the seal receipt |
 | Cleanup after retention | every version the run wrote deleted; 0 versions and 0 delete markers left under the prefix |
@@ -224,9 +228,10 @@ are set, as in CI) and finishes by waiting out the retention and cleaning up.
 - Copies go through the machine running the CLI (download, then upload), up to 5 GB each.
 - The access-log reader expects the non date-based key format under one prefix
   (`--log-prefix`, default `access-logs/`) and reads at most `--max-log-files` objects.
-- Requester identities in the console output are shown as stable pseudonyms
-  (`requester-<hash>`); `--redact` also removes them, IPs and version ids from the report
-  file.
+- Requesters from the access logs appear only as stable pseudonyms (`requester-<hash>`), on
+  the console and in the report file; raw key ids and IPs go into the report file only with
+  `--keep-identities`. Report files keep object version ids, which pin the evidence;
+  `--redact` drops them too, for sharing a report.
 - No video processing, no web UI, and no legal or regulatory claim about the evidence.
 
 ## FAQ
