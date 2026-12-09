@@ -127,3 +127,7 @@ def test_hold_off_next_to_a_retention_only_incident(run, b2_config):
     assert kept == 0 and released == len(h["manifest"]["objects"]) + 1
     assert all(storage.read_legal_hold(client, b2_config.bucket, p + o["key"], o["version_id"])
                == "OFF" for o in h["manifest"]["objects"])
+    from incident_evidence import report
+    rep = report.build(b2_config, client, storage.log_client(b2_config), p, "INC-HOLD-ONLY",
+                       progress=quiet, write=False)
+    assert all(r["present"] for r in rep["objects"])

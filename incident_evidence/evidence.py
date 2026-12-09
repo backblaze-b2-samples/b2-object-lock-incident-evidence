@@ -216,8 +216,10 @@ def _check_still_future(retain_until):
 def resolve_manifest(client, bucket, prefix, incident):
     """The sealed manifest version: (manifest dict, version id, sha256, other_versions, source).
 
-    A newer, unlocked manifest.json version (an overwrite) is never trusted: the oldest
-    version carrying Object Lock is the sealed one.
+    A newer manifest.json version (an overwrite) is never trusted. The sealed version is the
+    one in this machine's seal receipt, else the oldest version carrying Object Lock, else
+    (a hold-only incident whose hold was released) the oldest version, reported as no
+    longer locked.
     """
     mkey = naming.manifest_key(prefix, incident)
     versions = storage.list_versions(client, bucket, mkey)
@@ -227,18 +229,22 @@ def resolve_manifest(client, bucket, prefix, incident):
             return receipt["manifest"], receipt["manifest_version_id"], \
                 receipt["manifest_sha256"], 0, "local receipt (manifest no longer in B2)"
         raise NotFoundError("incident %s has no manifest under %s" % (incident, mkey[len(prefix):]))
-    sealed = None
-    for v in versions:
-        try:
-            head = client.head_object(Bucket=bucket, Key=mkey, VersionId=v["VersionId"])
-        except Exception as e:
-            raise translate(e, "read manifest version") from None
-        if head.get("ObjectLockMode") or head.get("ObjectLockLegalHoldStatus") == "ON":
-            sealed = v["VersionId"]
-            break
+    ids = [v["VersionId"] for v in versions]
+    source = "B2"
+    sealed = receipt.get("manifest_version_id") if receipt else None
+    if sealed not in ids:
+        sealed = None
+        for vid in ids:
+            try:
+                head = client.head_object(Bucket=bucket, Key=mkey, VersionId=vid)
+            except Exception as e:
+                raise translate(e, "read manifest version") from None
+            if head.get("ObjectLockMode") or head.get("ObjectLockLegalHoldStatus") == "ON":
+                sealed = vid
+                break
     if sealed is None:
-        raise IntegrityError("no version of %s carries Object Lock; the record is not sealed"
-                             % mkey[len(prefix):])
+        sealed = ids[0]
+        source = "B2 (oldest version; no longer locked: legal hold released, no retention)"
     spool, size, sha, *_ = storage.download_spooled(client, bucket, mkey, sealed)
     if receipt and receipt.get("manifest_sha256") not in (None, sha):
         raise IntegrityError("the sealed manifest's SHA-256 differs from this machine's seal "
@@ -247,7 +253,7 @@ def resolve_manifest(client, bucket, prefix, incident):
         manifest = json.loads(spool.read().decode("utf-8"))
     except ValueError:
         raise IntegrityError("the sealed manifest is not valid JSON") from None
-    return manifest, sealed, sha, len(versions) - 1, "B2"
+    return manifest, sealed, sha, len(versions) - 1, source
 
 
 def shared_holds(client, bucket, prefix, incident):
@@ -279,7 +285,7 @@ def shared_holds(client, bucket, prefix, incident):
 
 def hold(cfg, client, prefix, incident, on, progress):
     manifest, mvid, _, _, source = resolve_manifest(client, cfg.bucket, prefix, incident)
-    if source != "B2":
+    if not source.startswith("B2"):
         raise NotFoundError("incident %s is no longer in B2" % incident)
     ledger = Ledger(cfg.bucket, prefix)
     targets = [(prefix + o["key"], o["version_id"]) for o in manifest["objects"]]
@@ -309,7 +315,7 @@ def hold(cfg, client, prefix, incident, on, progress):
 def read(cfg, client, prefix, incident, out_dir, progress):
     """Download every sealed version and verify size and SHA-256 against the manifest."""
     manifest, mvid, msha, others, source = resolve_manifest(client, cfg.bucket, prefix, incident)
-    if source != "B2":
+    if not source.startswith("B2"):
         raise NotFoundError("incident %s is no longer in B2" % incident)
     objs = manifest["objects"]
     total = sum(o["size"] for o in objs)

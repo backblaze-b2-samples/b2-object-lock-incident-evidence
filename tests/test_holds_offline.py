@@ -104,3 +104,21 @@ def test_truncated_log_scan_keeps_the_newest_objects():
     gen = naming.parse_time(rep["generated_at"], "g")
     newest_only = naming.parse_time(logs["reads"][0]["time"], "r") - gen > timedelta(seconds=90)
     assert len(logs["reads"]) == 1 and newest_only     # the +2 min object, not the +1 min one
+
+
+def test_report_and_read_after_releasing_a_hold_only_incident(tmp_path):
+    """Regression: once a hold-only incident's hold is released no manifest version carries
+    Object Lock; report and read must still use the original (oldest) version."""
+    from incident_evidence import local_state
+    s3 = staged()
+    evidence.seal(CFG, s3, P, "INC-H", "robot-07", t("2026-12-01T10:15:05Z"),
+                  t("2026-12-01T10:15:06Z"), *MODEL, legal_hold=True, progress=Q)
+    evidence.hold(CFG, s3, P, "INC-H", False, Q)
+    os.remove(local_state.receipt_path(P, "INC-H"))       # as on another machine
+    s3.put_object(Bucket="b", Key=P + "incidents/INC-H/manifest.json", Body=b"{}")  # overwrite
+    rep = report.build(CFG, s3, s3, P, "INC-H", progress=Q, write=False)
+    assert "no longer locked" in rep["manifest"]["source"]
+    assert rep["manifest"]["other_versions"] == 1
+    assert all(r["status"] == "not locked" for r in rep["objects"])
+    res = evidence.read(CFG, s3, P, "INC-H", str(tmp_path), Q)
+    assert all(o["verified"] for o in res["objects"])

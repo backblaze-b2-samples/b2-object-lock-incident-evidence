@@ -148,7 +148,7 @@ def build(cfg, client, log_client, prefix, incident, log_prefix="access-logs/",
     with open(local, "wb") as f:
         f.write(body)
     report["_local_path"] = local
-    if write and source == "B2":
+    if write and source.startswith("B2"):
         rkey = naming.report_key(prefix, incident, report["run_id"])
         vid = storage.put_bytes(client, cfg.bucket, rkey, body, "application/json")
         Ledger(cfg.bucket, prefix).record("put", rkey, vid, retain_until=None, legal_hold=False)
