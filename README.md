@@ -248,6 +248,12 @@ only, releases every hold the CLI placed under its prefix.)
 **Where is the seal receipt?** `.local/receipts/` keeps the manifest version, its SHA-256 and
 the reads this machine made; `read` and `report` check the manifest against it.
 
+## Related
+
+- [b2-ai-data-provider-reference-architectures](https://github.com/backblaze-b2-samples/b2-ai-data-provider-reference-architectures):
+  its dataset release CLI sets Object Lock retention on releases; this sample adds legal
+  holds, incident sealing and the read audit from bucket access logs.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party packages: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
