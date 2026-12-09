@@ -1,0 +1,24 @@
+[project]
+name = "b2-object-lock-incident-evidence"
+version = "0.1.0"
+description = "Seal robot incident clips, telemetry, dataset release and model version in Backblaze B2 with S3 Object Lock, then report lock status and logged reads from bucket access logs."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["boto3==1.44.21"]
+
+[project.scripts]
+incident-evidence = "incident_evidence.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["incident_evidence"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["b2: runs against real Backblaze B2 (skipped when B2 credentials are not set)"]
