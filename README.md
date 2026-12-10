@@ -6,6 +6,29 @@ hold, locks the training dataset release and model version behind the robot's mo
 provenance manifest, and reports every logged read of that evidence from bucket access logs.
 It stores its data in [Backblaze B2 Cloud Storage](https://www.backblaze.com/sign-up/ai-cloud-storage?utm_source=github&utm_medium=referral&utm_campaign=ai_artifacts&utm_content=b2ai-object-lock-incident-evidence) through boto3 and the S3-compatible API.
 
+## Install the CLI
+
+This sample CLI is distributed separately from the official `b2` CLI.
+
+With Python 3.11+ and [uv](https://docs.astral.sh/uv/), install directly from GitHub.
+uv puts `b2-incident-evidence` on your PATH without a local clone.
+
+```bash
+uv tool install git+https://github.com/backblaze-b2-samples/b2-object-lock-incident-evidence
+```
+
+If uv reports that its executable directory is missing from PATH, run `uv tool update-shell`.
+
+Update with `uv tool upgrade b2-object-lock-incident-evidence` or remove with
+`uv tool uninstall b2-object-lock-incident-evidence`.
+
+Try it without installing with
+`uvx --from git+https://github.com/backblaze-b2-samples/b2-object-lock-incident-evidence b2-incident-evidence -h`.
+
+Set the `B2_*` variables in your shell or keep them in a `.env` in the directory you run
+from. Shell variables take precedence. See [Before you start](#before-you-start) for the
+settings and permissions.
+
 ## Quick start
 
 You need Python 3.11+, [uv](https://docs.astral.sh/uv/), a B2 bucket **with Object Lock
@@ -15,48 +38,82 @@ enabled** and an application key for it (see [Before you start](#before-you-star
 git clone https://github.com/backblaze-b2-samples/b2-object-lock-incident-evidence.git
 cd b2-object-lock-incident-evidence
 make setup
+make install   # editable install so code edits take effect immediately
 cp .env.example .env   # then fill in your B2 values
-make demo
+b2-incident-evidence demo
 ```
 
-`make demo` uploads the synthetic incident bundle from `examples/` under a fresh demo
-prefix in your bucket (it prints the prefix and a run id first), seals one incident in
-**governance** mode for 2 minutes with a legal hold, tries to delete, shorten and overwrite a
-locked version, releases the hold, reads everything back and prints the evidence report. It
-takes about a minute.
+From the clone, use `uv run b2-incident-evidence demo` to run without a global install.
 
-Step by step, with the test inputs in `examples/`: [docs/walkthrough.md](docs/walkthrough.md).
+The demo prints its B2 key prefix first. It defaults to
+`incident-evidence-demo/<UTC timestamp>/` or takes a fresh prefix via `--prefix`.
+It uploads the synthetic bundle, seals one incident in **governance** mode for 2 minutes
+with a legal hold, tries to delete, shorten and overwrite a locked version, releases the
+hold, reads everything back and prints the evidence report.
+
+Follow the [walkthrough](docs/walkthrough.md) to run each step yourself.
+
+## Commands
+
+In the examples below, set `P` to your B2 key prefix ending in `/` and set `START` and
+`END` to ISO 8601 timestamps with a time zone for the incident window.
+
+| Subcommand | Purpose | Example |
+|---|---|---|
+| `stage-examples` | Upload the synthetic bundle from the clone, or supply a bundle with `--examples PATH`. | `b2-incident-evidence stage-examples --prefix "$P"` |
+| `select` | Preview clips and telemetry that overlap the window. | `b2-incident-evidence select --prefix "$P" --robot robot-07 --start "$START" --end "$END"` |
+| `seal` | Copy and lock the evidence, pin its provenance, and write the manifest. | `b2-incident-evidence seal --prefix "$P" --incident INC-0042 --robot robot-07 --start "$START" --end "$END" --model pick-policy/1.4.0 --retain-for 2m` |
+| `hold` | Place or release a legal hold on the sealed versions. | `b2-incident-evidence hold --prefix "$P" --incident INC-0042 --off` |
+| `read` | Download and verify every object in the manifest. | `b2-incident-evidence read --prefix "$P" --incident INC-0042` |
+| `report` | Write the manifest, lock status and logged reads to a report. | `b2-incident-evidence report --prefix "$P" --incident INC-0042` |
+| `audit` | Check for this machine's reads after access logs arrive. | `b2-incident-evidence audit --prefix "$P" --incident INC-0042` |
+| `cleanup` | Delete the recorded versions this CLI wrote after retention expires. | `b2-incident-evidence cleanup --prefix "$P" --wait` |
+| `demo` | Run the full demo from a clone with the synthetic bundle. | `b2-incident-evidence demo` |
+
+Run `b2-incident-evidence <command> -h` for all options. Run audit and cleanup from the
+same directory as the original commands so they can find the local receipt and ledger.
+
+| Make target | Purpose |
+|---|---|
+| `make setup` | Install project and test dependencies into the clone's virtual environment. |
+| `make install` | Install the editable CLI on your PATH. |
+| `make demo` | Run the demo, optionally with `PREFIX="$P"`. |
+| `make audit PREFIX="$P"` | Check for the demo's logged reads. |
+| `make report PREFIX="$P"` | Refresh the demo's evidence report. |
+| `make cleanup PREFIX="$P"` | Delete the demo's recorded versions. Add `WAIT=1` to wait for retention. |
+| `make test` | Run unit tests and, with B2 credentials, integration tests. Set `TEST_PREFIX` for the integration test or let it generate a fresh `incident-evidence-test/<UTC timestamp>/` prefix. |
 
 ## Expected output
 
-From a real run (stdout; progress goes to stderr):
+The demo starts with `Demo prefix: <prefix> (upload, seal, check, read back, report)`
+on stderr. The final report appears on stdout:
 
 ```text
-Evidence report 20261209T160111Z-4a79 for incident INC-20261201-robot-07
+Evidence report <report-id> for incident INC-20261201-robot-07
   robot robot-07, window 2026-12-01T10:15:25Z to 2026-12-01T10:15:55Z
   model pick-policy/1.4.0 trained on pick-dataset/v3
-  manifest sha256 bdec374f4eb96408f9833edc0b2f212b15bb81c41efd5b67002f3c88a3b85461 (source: B2)
+  manifest sha256 <manifest SHA-256> (source: B2)
   sealed versions (15; incident paths relative to incidents/INC-20261201-robot-07/):
-    clip      fleet/robot-07/2026-12-01/cam-front_101520-101530.avi locked (governance until 2026-12-09T16:02:33Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101520-101530.jsonl locked (governance until 2026-12-09T16:02:33Z)
-    clip      fleet/robot-07/2026-12-01/cam-front_101530-101540.avi locked (governance until 2026-12-09T16:02:33Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101530-101540.jsonl locked (governance until 2026-12-09T16:02:33Z)
-    clip      fleet/robot-07/2026-12-01/cam-front_101540-101550.avi locked (governance until 2026-12-09T16:02:33Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101540-101550.jsonl locked (governance until 2026-12-09T16:02:33Z)
-    clip      fleet/robot-07/2026-12-01/cam-front_101550-101600.avi locked (governance until 2026-12-09T16:02:33Z)
-    telemetry fleet/robot-07/2026-12-01/telemetry_101550-101600.jsonl locked (governance until 2026-12-09T16:02:33Z)
-    dataset   releases/pick-dataset/v3/dataset_card.json         locked (governance until 2026-12-09T16:02:33Z)
-    dataset   releases/pick-dataset/v3/train-00000.jsonl         locked (governance until 2026-12-09T16:02:33Z)
-    dataset   releases/pick-dataset/v3/train-00001.jsonl         locked (governance until 2026-12-09T16:02:33Z)
-    model     models/pick-policy/1.4.0/config.json               locked (governance until 2026-12-09T16:02:33Z)
-    model     models/pick-policy/1.4.0/policy-weights.bin        locked (governance until 2026-12-09T16:02:33Z)
-    model     models/pick-policy/1.4.0/training.json             locked (governance until 2026-12-09T16:02:33Z)
-    manifest  manifest.json                                      locked (governance until 2026-12-09T16:02:33Z)
+    clip      fleet/robot-07/2026-12-01/cam-front_101520-101530.avi locked (governance until <UTC time>)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101520-101530.jsonl locked (governance until <UTC time>)
+    clip      fleet/robot-07/2026-12-01/cam-front_101530-101540.avi locked (governance until <UTC time>)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101530-101540.jsonl locked (governance until <UTC time>)
+    clip      fleet/robot-07/2026-12-01/cam-front_101540-101550.avi locked (governance until <UTC time>)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101540-101550.jsonl locked (governance until <UTC time>)
+    clip      fleet/robot-07/2026-12-01/cam-front_101550-101600.avi locked (governance until <UTC time>)
+    telemetry fleet/robot-07/2026-12-01/telemetry_101550-101600.jsonl locked (governance until <UTC time>)
+    dataset   releases/pick-dataset/v3/dataset_card.json         locked (governance until <UTC time>)
+    dataset   releases/pick-dataset/v3/train-00000.jsonl         locked (governance until <UTC time>)
+    dataset   releases/pick-dataset/v3/train-00001.jsonl         locked (governance until <UTC time>)
+    model     models/pick-policy/1.4.0/config.json               locked (governance until <UTC time>)
+    model     models/pick-policy/1.4.0/policy-weights.bin        locked (governance until <UTC time>)
+    model     models/pick-policy/1.4.0/training.json             locked (governance until <UTC time>)
+    manifest  manifest.json                                      locked (governance until <UTC time>)
   unsealed versions under the incident prefix (the sealed versions are unchanged):
-    fleet/robot-07/2026-12-01/cam-front_101520-101530.avi (73 bytes, written 2026-12-09T16:00:50Z)
+    fleet/robot-07/2026-12-01/cam-front_101520-101530.avi (<bytes> bytes, written <UTC time>)
   logged reads (best effort): 0 from 0 log object(s), newest delivered none yet
-  report written to reports/incidents/INC-20261201-robot-07/20261209T160111Z-4a79.json
-  local copy: .local/reports/20261209T160111Z-4a79.json
+  report written to reports/incidents/INC-20261201-robot-07/<report-id>.json
+  local copy: .local/reports/<report-id>.json
 
 Object Lock checks on a sealed clip:
   delete_locked_version  refused (AccessDenied)
@@ -64,29 +121,27 @@ Object Lock checks on a sealed clip:
   bypass_governance      refused by the CLI's safety check (no bypass request is ever sent)
   overwrite              new version created; sealed version unchanged (sha256 matches)
 Read back through the CLI: 14 of 14 objects match the manifest (size and sha256)
-Legal hold released on 15 version(s); retention (governance) until 2026-12-09T16:02:33Z
+Legal hold released on 15 version(s); retention (governance) until <UTC time>
 
 Next:
-  make audit NONCE=20261209T140907Z-a091-fix1-readme     # after access logs arrive (usually within hours)
-  make cleanup NONCE=20261209T140907Z-a091-fix1-readme   # after 2026-12-09T16:02:33Z, or add WAIT=1 to wait
+  b2-incident-evidence audit --prefix <prefix> --incident INC-20261201-robot-07  # after access logs arrive
+  b2-incident-evidence cleanup --prefix <prefix>  # after <UTC time>, or add --wait
 ```
 
-"logged reads: 0" is expected right after the demo: B2 delivers access logs with a delay
-(on the test bucket, from under a minute to about an hour).
-`make audit NONCE=<nonce>` is the delayed second pass: run it a few hours later and it lists
-the demo's reads and checks them against the reads this machine made.
+Zero logged reads are expected right after the demo because B2 delivers access logs
+asynchronously. Run the audit later to check for the reads this machine made.
 
 ## Clean up
 
+Set `P` to the prefix printed by the demo and run from the same directory.
+
 ```bash
-make cleanup NONCE=<nonce>          # after the retention time printed by the demo
-make cleanup NONCE=<nonce> WAIT=1   # or wait here until retention expires
+b2-incident-evidence cleanup --prefix "$P" --wait
 ```
 
-Cleanup releases any legal hold the CLI placed and deletes exactly the object versions the
-CLI wrote under that nonce's prefix (it keeps a local ledger in `.local/ledger/`). It never
-sends the governance bypass header: a version still under retention is left in place, and
-cleanup tells you when to rerun.
+Cleanup releases any legal holds the CLI placed and deletes exactly the object versions
+it wrote under that prefix, using the ledger in `.local/ledger/`. With `--wait`, it waits
+for retention to expire. Otherwise it reports when to rerun for any versions still locked.
 
 ## Before you start
 
@@ -111,14 +166,14 @@ keys or bucket settings.
      commented out:
 
      ```bash
-     b2 key create --bucket <evidence-bucket> --bucket <log-bucket> incident-evidence \
+     b2 key create --bucket <evidence-bucket> --bucket <log-bucket> evidence-sample \
        listBuckets,listFiles,readFiles,writeFiles,deleteFiles,readFileRetentions,writeFileRetentions,readFileLegalHolds,writeFileLegalHolds,readBucketRetentions
      ```
 
    The CLI never needs `bypassGovernance`; it refuses to send that header even when the key
    has it.
 
-Then fill in `.env`: the key pair, `B2_BUCKET_NAME` and `B2_REGION` (for example
+Set the key pair, `B2_BUCKET_NAME` and `B2_REGION` (for example
 `us-west-004`, from the bucket's S3 endpoint). For the read audit, uncomment and set
 `B2_LOG_BUCKET_NAME`, and the `B2_LOG_*` key pair if you made a separate log key. Optional
 lines you do not use can stay commented out or be removed.
@@ -135,17 +190,13 @@ models/<model>/<version>/...  (+ training.json naming the release, or pass --dat
 
 ```bash
 # Seal: one command (governance retention for 30 days plus a legal hold while the case is open)
-uv run incident-evidence seal --incident INC-0042 --robot robot-07 \
+b2-incident-evidence seal --incident INC-0042 --robot robot-07 \
   --start 2026-12-01T10:15:25Z --end 2026-12-01T10:15:55Z \
   --model pick-policy/1.4.0 --retain-for 30d --legal-hold
 
 # Report: one command (manifest, lock status, logged reads), later and as often as needed
-uv run incident-evidence report --incident INC-0042
+b2-incident-evidence report --incident INC-0042
 ```
-
-Other commands: `select` (dry run of the window), `read --incident ID` (download and verify
-every object against the manifest), `hold --incident ID --on|--off`, `audit` and `cleanup`.
-`uv run incident-evidence <command> -h` lists every option.
 
 **Compliance mode** is available as `--mode compliance --confirm-compliance`. Compliance
 retention cannot be shortened or removed by anyone, the account owner included, until it
@@ -176,16 +227,16 @@ refuses, before anything is sent. The tests and the demo never use compliance mo
    sealed version; `list_object_versions` flags any unsealed version under the incident; the
    delivered access logs are parsed (both `REST.GET.OBJECT` and `REST.S3_GET_OBJECT`
    spellings) and every read of the incident's keys is listed. The report goes to
-   `reports/incidents/<id>/<run-id>.json` and `.local/reports/`.
+   `reports/incidents/<id>/<report-id>.json` and `.local/reports/`.
 
 Every boto3 client is built in `incident_evidence/storage.py`: the B2 S3 endpoint for
 `B2_REGION`, user agent `b2ai-object-lock-incident-evidence`, and both checksum settings set
 to `when_required`.
 
-## Correctness evidence
+## Object Lock and audit checks
 
-Recorded on 2026-12-09 against a dedicated Object Lock test bucket, governance mode,
-2-minute retention (boto3 1.44.21):
+The demo and real-B2 tests use a dedicated Object Lock test bucket with a 2-minute
+governance retention.
 
 | Check | Result |
 |---|---|
@@ -198,11 +249,11 @@ Recorded on 2026-12-09 against a dedicated Object Lock test bucket, governance m
 | `hold --off` on one incident while a second open incident links the same model and dataset versions | the 6 shared versions stay ON; the incident's own clips, telemetry and manifest go OFF |
 | Read back through the CLI | 14 of 14 objects match the manifest in size and SHA-256; the manifest's own SHA-256 matches the seal receipt |
 | Cleanup after retention | every version the run wrote deleted; 0 versions and 0 delete markers left under the prefix |
-| Delayed second pass (`audit`) on real access logs | the first logs arrived about an hour after logging was enabled, later records within minutes; for two earlier runs the report listed all 14 reads `read` had made (`FOUND`), parsing records with operation names like `REST.GET.OBJECT` |
+| Delayed second pass (`audit`) on real access logs | once the logs contain all 14 reads from `read`, the audit reports `FOUND` |
 | Locked PutObject without `Content-MD5` (with `when_required` checksums) | B2 closes the connection and writes nothing; the CLI now refuses to send such a request |
 
-`make test` repeats all of this on real B2 (it skips the real-B2 part when no credentials
-are set, as in CI) and finishes by waiting out the retention and cleaning up.
+`make test` runs the real-B2 integration tests when credentials are set and waits for
+retention before cleaning up. Run `audit` separately after the access logs arrive.
 
 ## When to use it
 
@@ -237,7 +288,7 @@ are set, as in CI) and finishes by waiting out the retention and cleaning up.
 ## FAQ
 
 **Why did "logged reads" show 0?** Access logs arrive with a delay (most within a few hours).
-Run `make audit NONCE=<nonce>` or `incident-evidence report` later.
+Run `b2-incident-evidence audit` or `b2-incident-evidence report` later with the same prefix and incident.
 
 **Can I remove governance retention early?** Only a key with `bypassGovernance` can, by
 sending a bypass header. This CLI never sends it; use the B2 console or another tool if your

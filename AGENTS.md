@@ -5,12 +5,12 @@ Canonical instructions for AI coding agents and people working on
 
 ## What this is
 
-A Python CLI (`incident-evidence`) that seals a robot incident's clips and telemetry in a
+A Python CLI (`b2-incident-evidence`) that seals a robot incident's clips and telemetry in a
 Backblaze B2 Object Lock bucket, locks the dataset release and model version behind the
 robot's model in a provenance manifest, and reports lock status and logged reads from
 bucket access logs.
 
-- Entrypoints: `incident_evidence/cli.py` (`incident-evidence` / `python -m incident_evidence`),
+- Entrypoints: `incident_evidence/cli.py` (`b2-incident-evidence` / `python -m incident_evidence`),
   `make demo`, `make test`.
 - Modules: `storage.py` (the only boto3 client factory, Object Lock writes, safety hook),
   `evidence.py` (select, seal, hold, read, stage), `report.py` (lock status, logged reads,
@@ -29,11 +29,13 @@ bucket access logs.
 | Purpose | Command | Needs B2 credentials |
 |---|---|---|
 | Setup | `make setup` | No |
+| Editable CLI installation | `make install` | No |
 | Unit tests only | `make unit` | No |
-| Tests (unit + real B2, about 3 minutes) | `make test` (optional `NONCE=<nonce>`) | Yes for the real-B2 part; it skips without them |
-| Demo against real B2 | `make demo` (optional `NONCE=<nonce>`) | Yes |
-| Delayed log check | `make audit NONCE=<nonce>` (while reads are pending the CLI exits 75 and make reports the target as failed, exit 2; `uv run incident-evidence audit ...` returns 75 directly) | Yes |
-| Cleanup | `make cleanup NONCE=<nonce> [WAIT=1]` | Yes |
+| Unit and real-B2 tests | `make test` (optional `TEST_PREFIX`) | Yes for the real-B2 part |
+| Demo against real B2 | `make demo` (optional `PREFIX`) | Yes |
+| Evidence report | `make report PREFIX="$P"` | Yes |
+| Delayed log check | `make audit PREFIX="$P"` (the CLI exits 75 while reads are pending) | Yes |
+| Cleanup | `make cleanup PREFIX="$P"` (optional `WAIT=1`) | Yes |
 
 ## B2 integration
 
@@ -45,15 +47,18 @@ bucket access logs.
   bypass header, COMPLIANCE mode unless `--mode compliance --confirm-compliance`, and any
   locked PutObject without `Content-MD5` (B2 drops those when checksums are
   `when_required`). Keep it on every client.
-- Configuration comes only from the environment or `.env`, under `B2_APPLICATION_KEY_ID`,
+- Configuration comes from shell variables or `.env` in the current directory, with shell
+  variables taking precedence. Settings are `B2_APPLICATION_KEY_ID`,
   `B2_APPLICATION_KEY`, `B2_BUCKET_NAME`, `B2_REGION` and `B2_PUBLIC_URL_BASE` (unused here),
   plus `B2_LOG_BUCKET_NAME` and the optional log key `B2_LOG_APPLICATION_KEY_ID` /
   `B2_LOG_APPLICATION_KEY` (the main key reads the logs when unset). No aliases.
-- The demo and tests against real B2 write and list only under
-  `create-sample/b2-object-lock-incident-evidence/<nonce>/`, with a new nonce per run, use
-  governance mode with 2-minute retention, always release legal holds, and clean up only the
-  exact versions recorded in the local ledger. Normal use writes under `--prefix` (default:
-  bucket root). No bucket, lifecycle, CORS, logging or key changes.
+- The demo and real-B2 tests use a nonempty B2 key prefix ending in `/`, provided at run
+  time via `demo --prefix` or `TEST_PREFIX` respectively. Defaults are fresh UTC timestamp
+  paths under `incident-evidence-demo/` and `incident-evidence-test/`. The demo prints its
+  prefix at startup. Both use governance mode with 2-minute retention and release their
+  legal holds. Cleanup deletes only the exact versions written under the given prefix and
+  recorded in the local ledger. Normal commands can use `--prefix` to scope evidence to a
+  directory in the bucket. No bucket, lifecycle, CORS, logging or key changes.
 
 ## Conventions
 

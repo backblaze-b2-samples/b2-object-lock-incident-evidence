@@ -4,31 +4,32 @@ Governance mode, 2-minute retention and a legal hold that is always released. Co
 mode is never used here: the client refuses it unless explicitly confirmed.
 """
 import os
-import secrets
+import shlex
 from datetime import datetime, timedelta, timezone
 
 from botocore.awsrequest import AWSRequest
 
 from . import evidence, naming, report, storage
-from .errors import EvidenceError, IntegrityError, SafetyRefusal, error_code
-from .local_state import Ledger, local_path
+from .errors import ConfigError, IntegrityError, SafetyRefusal, error_code
+from .local_state import Ledger, local_path, slug
 
-REPO = "b2-object-lock-incident-evidence"
 INCIDENT = "INC-20261201-robot-07"
 ROBOT = "robot-07"
 WINDOW = ("2026-12-01T10:15:25Z", "2026-12-01T10:15:55Z")
 MODEL = ("pick-policy", "1.4.0")
 RETAIN_FOR = timedelta(minutes=2)
-EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "examples")
+EXAMPLES = "examples"
 
 
-def new_nonce():
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(2)
+def new_prefix(purpose):
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    return f"incident-evidence-{purpose}/{stamp}/"
 
 
-def demo_prefix(nonce):
-    naming.check_id(nonce, "nonce")
-    return "create-sample/%s/%s/" % (REPO, nonce)
+def check_examples(path):
+    if not os.path.isdir(path):
+        raise ConfigError(f"example bundle directory {path!r} is missing; run from the repository "
+                          "checkout (stage-examples also accepts --examples PATH)")
 
 
 def bypass_check():
@@ -76,13 +77,14 @@ def refusal_checks(cfg, client, prefix, entry, progress):
     return out
 
 
-def run(cfg, nonce, progress, examples_dir=EXAMPLES, log_client=None):
-    prefix = demo_prefix(nonce)
+def run(cfg, prefix, progress, examples_dir=EXAMPLES, log_client=None):
+    prefix = naming.check_prefix(prefix)
+    if not prefix:
+        raise ConfigError("demo needs a nonempty --prefix ending in '/'")
+    progress.say("Demo prefix: %s (upload, seal, check, read back, report)" % prefix)
     client = storage.evidence_client(cfg)          # compliance mode stays refused
     log_client = log_client or storage.log_client(cfg)
-    results = {"nonce": nonce, "prefix": prefix, "incident": INCIDENT}
-    progress.say("Demo run %s under %s (about 1 minute: upload 22 small files, seal, "
-                 "check, read back, report)" % (nonce, prefix))
+    results = {"prefix": prefix, "incident": INCIDENT}
     results["staged"] = evidence.stage_examples(cfg, client, prefix, examples_dir, progress)
     start, end = (naming.parse_time(t, "window") for t in WINDOW)
     receipt = evidence.seal(cfg, client, prefix, INCIDENT, ROBOT, start, end, *MODEL,
@@ -95,7 +97,7 @@ def run(cfg, nonce, progress, examples_dir=EXAMPLES, log_client=None):
     clip = next(o for o in manifest["objects"] if o["role"] == "clip")
     results["checks"] = refusal_checks(cfg, client, prefix, clip, progress)
     results["hold_released"], _ = evidence.hold(cfg, client, prefix, INCIDENT, False, progress)
-    out_dir = os.path.dirname(local_path("downloads", nonce, ".keep"))
+    out_dir = os.path.dirname(local_path("downloads", slug(prefix), ".keep"))
     results["read"] = evidence.read(cfg, client, prefix, INCIDENT, out_dir, progress)
     rep = report.build(cfg, client, log_client, prefix, INCIDENT, redact=True,
                        progress=progress)
@@ -107,6 +109,7 @@ def run(cfg, nonce, progress, examples_dir=EXAMPLES, log_client=None):
 
 
 def render(results):
+    prefix = shlex.quote(results["prefix"])
     lines = [report.summary(results["report"]), "", "Object Lock checks on a sealed clip:"]
     for name, value in results["checks"].items():
         lines.append("  %-22s %s" % (name, value))
@@ -118,11 +121,8 @@ def render(results):
               % (results["hold_released"], results["retain_until"]),
               "",
               "Next:",
-              "  make audit NONCE=%s     # after access logs arrive (usually within hours)"
-              % results["nonce"],
-              "  make cleanup NONCE=%s   # after %s, or add WAIT=1 to wait"
-              % (results["nonce"], results["retain_until"])]
+              "  b2-incident-evidence audit --prefix %s --incident %s  # after access logs arrive"
+              % (prefix, results["incident"]),
+              "  b2-incident-evidence cleanup --prefix %s  # after %s, or add --wait"
+              % (prefix, results["retain_until"])]
     return "\n".join(lines)
-
-
-__all__ = ["run", "render", "new_nonce", "demo_prefix", "EvidenceError"]
