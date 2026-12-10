@@ -1,6 +1,6 @@
-"""incident-evidence: seal robot incident evidence in a B2 Object Lock bucket and report on it.
+"""Seal robot incident evidence in a B2 Object Lock bucket and report on it.
 
-Commands (run `incident-evidence <command> -h` for options):
+Commands (run `b2-incident-evidence <command> -h` for options):
   stage-examples  upload the synthetic bundle in examples/ as fleet, release and model data
   select          list the clips and telemetry that fall in an incident window (read-only)
   seal            copy them to incidents/<id>/, lock them and the provenance, write the manifest
@@ -28,7 +28,7 @@ PENDING_EXIT = 75
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="incident-evidence", description=__doc__,
+    p = argparse.ArgumentParser(prog="b2-incident-evidence", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--quiet", action="store_true", help="no progress on stderr")
     sub = p.add_subparsers(dest="command", required=True)
@@ -93,16 +93,20 @@ def build_parser():
     sp.add_argument("--wait", action="store_true", help="wait for retention to expire first")
 
     sp = sub.add_parser("demo", help="run the whole flow on the synthetic bundle")
-    sp.add_argument("--nonce", help="run id; the demo writes under create-sample/"
-                                    "b2-object-lock-incident-evidence/<nonce>/ (default: new)")
+    sp.add_argument("--prefix", help="nonempty B2 key prefix ending in '/' "
+                                     "(default: incident-evidence-demo/<UTC timestamp>/)")
     return p
 
 
 def run(args, progress):
+    if args.command == "demo":
+        demo.check_examples(demo.EXAMPLES)
+    elif args.command == "stage-examples":
+        demo.check_examples(args.examples)
     cfg = config.from_env()
     if args.command == "demo":
-        nonce = args.nonce or demo.new_nonce()
-        results = demo.run(cfg, nonce, progress)
+        prefix = demo.new_prefix("demo") if args.prefix is None else args.prefix
+        results = demo.run(cfg, prefix, progress)
         print(demo.render(results))
         return 0
     prefix = naming.check_prefix(args.prefix)

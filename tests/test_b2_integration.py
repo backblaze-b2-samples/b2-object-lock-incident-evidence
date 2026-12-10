@@ -1,9 +1,8 @@
 """Real-B2 test: the full flow on a dedicated Object Lock test bucket, governance mode only.
 
-Skipped without B2 credentials (CI). Writes only under
-create-sample/b2-object-lock-incident-evidence/<nonce>/, with NONCE from the environment or
-a new one, and at the end waits for the 2-minute retention to expire and deletes exactly
-the versions it wrote.
+Skipped without B2 credentials (CI). Writes under TEST_PREFIX or a fresh
+incident-evidence-test/<UTC timestamp>/ prefix, then waits for the 2-minute retention
+to expire and deletes exactly the versions it wrote.
 """
 import os
 import sys
@@ -19,11 +18,11 @@ pytestmark = pytest.mark.b2
 
 @pytest.fixture(scope="module")
 def run(b2_config):
-    nonce = os.environ.get("NONCE") or demo.new_nonce()
+    prefix = os.environ.get("TEST_PREFIX") or demo.new_prefix("test")
     progress = Progress(stream=sys.__stderr__)        # live on stderr despite pytest capture
-    progress.say("Real-B2 test under create-sample/b2-object-lock-incident-evidence/%s/: "
-                 "full flow, then a 2-minute retention wait before cleanup" % nonce)
-    results = demo.run(b2_config, nonce, progress)
+    progress.say("Real-B2 test under %s: full flow, then wait for retention before cleanup"
+                 % prefix)
+    results = demo.run(b2_config, prefix, progress)
     yield results
     client = storage.evidence_client(b2_config)
     res = cleanup.cleanup(b2_config, client, results["prefix"], wait=True, progress=progress)
